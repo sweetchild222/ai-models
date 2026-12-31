@@ -25,6 +25,11 @@ class Generator(nn.Module):
             nn.Tanh()
         )
 
+
+    def get_latent_dim(self):
+
+        return self.latent_dim
+
     def forward(self, z):
         fake = self.model(z)
         fake = fake.view(fake.size(0), *self.input_shape)

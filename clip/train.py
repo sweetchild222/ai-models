@@ -39,7 +39,7 @@ def create_tokenizer(texts):
     return Tokenizer([t for text in texts for t in text])
 
 
-def create_dataloader(texts, tokenizer, images, img_resolution):
+def create_dataloader(texts, tokenizer, images, img_resolution, context_length):
             
     dataset = CLIPDataset(texts, images, tokenizer, context_length, img_resolution)
 
@@ -148,19 +148,23 @@ def train(model, optimizer, dataloader):
 
 
 
+def main():
 
-context_length = 70
-img_resolution = 160
+    context_length = 70
+    img_resolution = 160
 
-texts, images = load_data()
+    texts, images = load_data()
 
-tokenizer = create_tokenizer(texts)
+    tokenizer = create_tokenizer(texts)
 
-dataloader = create_dataloader(texts, tokenizer, images, img_resolution)
+    dataloader = create_dataloader(texts, tokenizer, images, img_resolution, context_length)
 
-model = create_model(tokenizer.vocab_size(), context_length, img_resolution)
-model = model.to(device)
+    model = create_model(tokenizer.vocab_size(), context_length, img_resolution)
+    model = model.to(device)
 
-optimizer = create_optimizer(model.parameters())
+    optimizer = create_optimizer(model.parameters())
 
-train(model, optimizer, dataloader)
+    train(model, optimizer, dataloader)
+
+
+main()

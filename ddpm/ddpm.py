@@ -117,15 +117,20 @@ def generate(model, diffusion):
                 print(path + '/{}.png'.format(i))
 
 
-num_timesteps = 800
-beta_start = 0.0001
-beta_end = 0.02
 
-diffusion = Diffusion(num_timesteps=num_timesteps, beta_start=beta_start, beta_end=beta_end)
+def main():
+    num_timesteps = 800
+    beta_start = 0.0001
+    beta_end = 0.02
 
-model = create_model()
-data = load_data()
-train(model, data, diffusion)
+    diffusion = Diffusion(num_timesteps=num_timesteps, beta_start=beta_start, beta_end=beta_end)
 
-generate(model, diffusion)
+    model = create_model()
+    data = load_data()
+    train(model, data, diffusion)
+
+    generate(model, diffusion)
+
+
+main()
 

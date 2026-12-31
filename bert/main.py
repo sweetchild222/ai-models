@@ -137,13 +137,17 @@ def train(model, dataset, data_loader, optimizer):
             "mask_loss=" + str(mask_loss_total.item() / (i + 1)))
 
 
+def main():
 
-dataset = load_dataset()
+    dataset = load_dataset()
 
-model = create_model(dataset.vocab_size())
-model.to(device)
+    model = create_model(dataset.vocab_size())
+    model.to(device)
 
-data_loader = create_data_loader(dataset)
-optimizer = create_optimizer(model.parameters())
+    data_loader = create_data_loader(dataset)
+    optimizer = create_optimizer(model.parameters())
 
-train(model, dataset, data_loader, optimizer)
+    train(model, dataset, data_loader, optimizer)
+
+
+main()

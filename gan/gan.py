@@ -7,8 +7,9 @@ from generator import Generator
 import torch
 from torchvision import *
 
+device = 'cuda' if torch.cuda.is_available() else 'cpu'
 
-def load(img_size):
+def create_dataloader(img_size):
 
     global datasets
 
@@ -19,55 +20,69 @@ def load(img_size):
     return torch.utils.data.DataLoader(datasets, batch_size=64, shuffle=True)
 
 
-channel = 1
-img_size=28
-latent_dim=100 
-input_shape = (channel, img_size, img_size)
+def train(generator, discriminator, dataloader, optimizer_G, optimizer_D):
 
-device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    epochs = 50
 
-adversarial_loss = torch.nn.BCELoss().to(device)
-generator = Generator(input_shape, latent_dim).to(device)
-discriminator = Discriminator(input_shape).to(device)
+    adversarial_loss = torch.nn.BCELoss().to(device)
 
-dataloader = load(img_size)
-optimizer_G = torch.optim.Adam(generator.parameters(), lr=0.0002, betas=(0.5, 0.999))
-optimizer_D = torch.optim.Adam(discriminator.parameters(), lr=0.0002, betas=(0.5, 0.999))
+    for epoch in range(epochs):
+        for i, (imgs, _) in enumerate(dataloader):
 
-epochs = 50
+            valid = torch.ones(size=(imgs.size(0), 1), dtype=torch.float32, requires_grad=False).to(device)
+            invalid = torch.zeros(size=(imgs.size(0), 1), dtype=torch.float32, requires_grad=False).to(device)
+            real = imgs.to(device)
 
-for epoch in range(epochs):
-    for i, (imgs, _) in enumerate(dataloader):
+            optimizer_G.zero_grad()
 
-        valid = torch.ones(size=(imgs.size(0), 1), dtype=torch.float32, requires_grad=False).to(device)
-        invalid = torch.zeros(size=(imgs.size(0), 1), dtype=torch.float32, requires_grad=False).to(device)
-        real = imgs.to(device)
+            noise = torch.normal(mean=0.0, std=1.0, size=(imgs.shape[0], generator.get_latent_dim()), dtype=torch.float32).to(device)
 
-        optimizer_G.zero_grad()
+            fake = generator(noise)
 
-        noise = torch.normal(mean=0.0, std=1.0, size=(imgs.shape[0], latent_dim), dtype=torch.float32).to(device)
+            g_loss = adversarial_loss(discriminator(fake), valid)
 
-        fake = generator(noise)
+            g_loss.backward()
+            optimizer_G.step()
 
-        g_loss = adversarial_loss(discriminator(fake), valid)
+            optimizer_D.zero_grad()
 
-        g_loss.backward()
-        optimizer_G.step()
+            real_loss = adversarial_loss(discriminator(real), valid)
+            fake_loss = adversarial_loss(discriminator(fake.detach()), invalid)
 
-        optimizer_D.zero_grad()
+            d_loss = (real_loss + fake_loss) / 2
 
-        real_loss = adversarial_loss(discriminator(real), valid)
-        fake_loss = adversarial_loss(discriminator(fake.detach()), invalid)
+            d_loss.backward()
+            optimizer_D.step()
 
-        d_loss = (real_loss + fake_loss) / 2
+            if len(dataloader) == (i + 1):
 
-        d_loss.backward()
-        optimizer_D.step()
+                print("[Epoch %d/%d] [D loss: %f] [G loss: %f]" % ((epoch + 1), epochs, d_loss.item(), g_loss.item()))
 
-        if len(dataloader) == (i + 1):
+                fake_path = "fake"
+                os.makedirs(fake_path, exist_ok=True)
+                utils.save_image(fake.data[:25], (fake_path + "/%d.png" % epoch), nrow=5, normalize=True)
 
-            print("[Epoch %d/%d] [D loss: %f] [G loss: %f]" % ((epoch + 1), epochs, d_loss.item(), g_loss.item()))
 
-            fake_path = "fake"
-            os.makedirs(fake_path, exist_ok=True)
-            utils.save_image(fake.data[:25], (fake_path + "/%d.png" % epoch), nrow=5, normalize=True)
+def main():
+
+    channel = 1
+    img_size=28
+    
+    input_shape = (channel, img_size, img_size)
+
+    dataloader = create_dataloader(img_size)
+
+    latent_dim=100
+    generator = Generator(input_shape, latent_dim).to(device)
+    generator.train()
+
+    discriminator = Discriminator(input_shape).to(device)
+    discriminator.train()
+
+    optimizer_G = torch.optim.Adam(generator.parameters(), lr=0.0002, betas=(0.5, 0.999))
+    optimizer_D = torch.optim.Adam(discriminator.parameters(), lr=0.0002, betas=(0.5, 0.999))
+
+    train(generator, discriminator, dataloader, optimizer_G, optimizer_D)
+
+
+main()
