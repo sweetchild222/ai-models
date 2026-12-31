@@ -9,8 +9,8 @@ from data_loader.cosin_scheduler import cosin_scheduler
 from data_loader.tokenizer import Tokenizer
 from torch.utils.data import DataLoader
 
-
 device = "cuda" if torch.cuda.is_available() else "cpu"
+
 
 def load_data():
 
@@ -60,24 +60,11 @@ def create_model(vocab_size, context_length, img_resolution):
     
 
     model = CLIP(**params)
-    model = model.to(device)
 
     return model
     
 
-context_length = 70
-img_resolution = 160
-
-texts, images = load_data()
-
-tokenizer = create_tokenizer(texts)
-
-dataloader = create_dataloader(texts, tokenizer, images, img_resolution)
-
-model = create_model(tokenizer.vocab_size(), context_length, img_resolution)
-
-
-def forward(input_images, input_texts, target):
+def forward(model, input_images, input_texts, target):
     
     image_features, text_features = model(input_images, input_texts)
 
@@ -102,23 +89,33 @@ def backward(loss, optimizer, scheduler):
 
     optimizer.zero_grad()
 
-    loss.backward()    
+    loss.backward()
 
     optimizer.step()
     
     scheduler.step()
 
 
-def main():
+def create_optimizer(parameters):
+
+    return AdamW(parameters, lr=5e-4, eps=1.0e-08, weight_decay=0.1)
+
+
+def create_scheduler(optimizer, total_step):
+
+    return cosin_scheduler(optimizer, warmup_steps=total_step // 5, training_steps=total_step)
+
+
+def train(model, optimizer, dataloader):
 
     epochs = 50
 
     total_step = len(dataloader) * epochs
 
-    optimizer = AdamW(model.parameters(), lr=5e-4, eps=1.0e-08, weight_decay=0.1)
-    
-    scheduler = cosin_scheduler(optimizer, warmup_steps=total_step // 5, training_steps=total_step)        
+    scheduler = create_scheduler(optimizer, total_step)
 
+    model.train()
+    
     for epoch in range(epochs):
 
         total_loss = 0
@@ -133,7 +130,7 @@ def main():
 
             target = torch.arange(len(input_images)).to(device)
 
-            image_predict, text_predict, loss = forward(input_images, input_texts, target)
+            image_predict, text_predict, loss = forward(model, input_images, input_texts, target)
 
             image_correct += image_predict.argmax(dim=-1).eq(target).sum().item()
             text_correct += text_predict.argmax(dim=-1).eq(target).sum().item()
@@ -147,6 +144,23 @@ def main():
         print("epoch="  + str(epoch + 1) + "/" + str(epochs) + ", "
             "image_correct=" + str(image_correct) + "/" + str(total_count) + "(" + str(image_correct * 100 // total_count) + "%), "
             "text_correct=" + str(text_correct) + "/" + str(total_count) + "(" + str(text_correct * 100 // total_count) + "%), "
-            "loss=" + str(total_loss / (i + 1)))        
+            "loss=" + str(total_loss / (i + 1)))
 
-main()
+
+
+
+context_length = 70
+img_resolution = 160
+
+texts, images = load_data()
+
+tokenizer = create_tokenizer(texts)
+
+dataloader = create_dataloader(texts, tokenizer, images, img_resolution)
+
+model = create_model(tokenizer.vocab_size(), context_length, img_resolution)
+model = model.to(device)
+
+optimizer = create_optimizer(model.parameters())
+
+train(model, optimizer, dataloader)
