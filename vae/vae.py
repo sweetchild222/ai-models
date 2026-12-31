@@ -7,6 +7,7 @@ from decoder import Decoder
 from model import Model
 
 import matplotlib.pyplot as plt
+from PIL import Image
 from torchvision.datasets import MNIST
 import torchvision.transforms as transforms
 from torch.utils.data import DataLoader
@@ -21,7 +22,7 @@ def create_model(x_dim, hidden_dim, latent_dim):
     return Model(Encoder=encoder, Decoder=decoder).to(device)
 
 
-def load_data():
+def create_dataloader():
 
     batch_size = 100
 
@@ -38,7 +39,7 @@ def loss_function(x, x_hat, mean, log_var):
     return (reproduction_loss + KLD) / x.shape[-1]
 
 
-def train(data, model):
+def train(model, dataloader, data_shape):
     
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     model.train()
@@ -49,14 +50,14 @@ def train(data, model):
         total_loss = 0
         total_count = 0
 
-        for index, (x, _) in enumerate(data):
+        for index, (x, _) in enumerate(dataloader):
             
             x = x.view(x.size(0), -1).to(device)
 
             optimizer.zero_grad()
 
             x_hat, mean, log_var = model(x)
-
+            
             loss_val = loss_function(x, x_hat, mean, log_var)
 
             total_loss += loss_val.item()
@@ -64,47 +65,40 @@ def train(data, model):
 
             loss_val.backward()
             optimizer.step()
+            
+            if index == (len(dataloader) - 1) and (epochs == epoch + 1) :
+                generate(x_hat[0:10].view(-1, data_shape[-1], data_shape[-1]))
     
         print("epoch: " + str(epoch + 1) + "/" + str(epochs) + "\tavg loss: " + str(total_loss / total_count))
 
 
-def generate(model, x_dim, latent_dim):
-
-    model.eval()
-    decoder = model.decoder()
+def generate(recon_images):
 
     with torch.no_grad():
-
-        image_count = 100
-
-        noise = torch.randn(image_count, latent_dim).to(device)
-
-        generated_images = decoder(noise)
-
-        images = generated_images.view(-1, x_dim, x_dim)
-
+    
         generated_path = './generated'
+        
         if not os.path.exists(generated_path):
             os.makedirs(generated_path)
-        
-        for index, image in enumerate(images):
-            file_path = generated_path + '/' + str(index) + '.png'
+
+        i = 0
+
+        for image in recon_images:
+
+            file_path = generated_path + '/' + str(i) + '.png'
             plt.imsave(file_path, image.cpu().numpy())
             print(file_path)
-
-
+            i += 1
 
 def main():
 
     latent_dim = 200
     hidden_dim = 400
 
-    train_data, data_shape = load_data()
+    dataloader, data_shape = create_dataloader()
 
     model = create_model(x_dim=data_shape[-1]**2, hidden_dim=hidden_dim, latent_dim=latent_dim)
 
-    train(train_data, model)
-
-    generate(model, x_dim=data_shape[-1], latent_dim=latent_dim)
+    train(model, dataloader, data_shape)
 
 main()
